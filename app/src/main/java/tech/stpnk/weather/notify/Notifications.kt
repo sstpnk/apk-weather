@@ -5,13 +5,29 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import tech.stpnk.weather.MainActivity
 import tech.stpnk.weather.R
 import tech.stpnk.weather.domain.model.WeatherData
+import tech.stpnk.weather.ui.conditionTextRu
+import tech.stpnk.weather.ui.formatTemp
+import tech.stpnk.weather.ui.formatWind
 import tech.stpnk.weather.ui.weatherIconRes
+import tech.stpnk.weather.ui.windDirectionRu
 import tech.stpnk.weather.widget.WidgetRenderer
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Каналы уведомлений + «уведомление в шторке» (ongoing) + утреннее/вечернее. */
 object Notifications {
@@ -42,17 +58,87 @@ object Notifications {
             context, 1, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val weatherIcon = weatherIconRes(data.current?.condition, null, data.current?.daytime != false)
+        val views = shadeViews(context, data, weatherIcon)
+        val temp = formatTemp(data.current?.temperatureC)
+        val condition = conditionTextRu(data.current?.condition) ?: "Погода"
         val notification = NotificationCompat.Builder(context, CHANNEL_SHADE)
-            .setSmallIcon(weatherIconRes(data.current?.condition, null, data.current?.daytime != false))
-            .setContentTitle(WidgetRenderer.shadeTitle(data))
-            .setContentText(WidgetRenderer.shadeText(data))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(WidgetRenderer.shadeText(data)))
+            .setSmallIcon(statusIcon(data.current?.temperatureC, data.current?.condition))
+            .setContentTitle("$temp · $condition")
+            .setContentText(shadeSummary(data))
+            .setCustomContentView(views)
+            .setCustomBigContentView(views)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setContentIntent(pending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .build()
         notify(context, SHADE_ID, notification)
+    }
+
+    private fun shadeViews(context: Context, data: WeatherData, weatherIcon: Int): RemoteViews =
+        RemoteViews(context.packageName, R.layout.notification_shade).apply {
+            setImageViewBitmap(R.id.shade_icon, weatherBitmap(context, weatherIcon, 58))
+            setTextViewText(R.id.shade_temperature, formatTemp(data.current?.temperatureC))
+            setTextViewText(R.id.shade_feels, "Ощущается как: ${formatTemp(data.current?.feelsLikeC)}")
+            setTextViewText(R.id.shade_wind, "Ветер: ${formatWind(data.current?.windSpeedMs, tech.stpnk.weather.data.prefs.WindUnit.METERS_PER_SECOND)}" +
+                (windDirectionRu(data.current?.windDirection)?.let { ", $it" } ?: ""))
+            val time = Instant.ofEpochMilli(data.fetchedAt)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("HH:mm"))
+            setTextViewText(R.id.shade_location_time, "${data.place?.city ?: "—"} · обновлено $time")
+        }
+
+    private fun shadeSummary(data: WeatherData): String =
+        "Ощущается как ${formatTemp(data.current?.feelsLikeC)} · " +
+            "Ветер ${formatWind(data.current?.windSpeedMs, tech.stpnk.weather.data.prefs.WindUnit.METERS_PER_SECOND)} · " +
+            "${data.place?.city ?: "—"}"
+
+    private fun weatherBitmap(context: Context, drawableRes: Int, sizeDp: Int): Bitmap {
+        val size = (sizeDp * context.resources.displayMetrics.density).toInt()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val drawable = requireNotNull(ContextCompat.getDrawable(context, drawableRes))
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(bitmap))
+        }
+    }
+
+    /**
+     * Android в статус-баре рисует только одноцветную маску. Поэтому знак
+     * объединяет число и минимальный символ погоды в одном белом силуэте.
+     */
+    private fun statusIcon(temperatureC: Int?, condition: String?): IconCompat {
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val label = temperatureC?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
+        paint.textSize = if (label.length <= 2) 44f else 34f
+        canvas.drawText(label, 31f, 62f, paint)
+
+        // Правая полусфера — «погодная» часть знака, как в инь-янь композиции.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 7f
+        paint.strokeCap = Paint.Cap.ROUND
+        val weatherBounds = RectF(53f, 24f, 87f, 62f)
+        when {
+            condition?.contains("RAIN") == true || condition?.contains("SNOW") == true -> {
+                canvas.drawArc(weatherBounds, 200f, 140f, false, paint)
+                canvas.drawLine(62f, 66f, 59f, 74f, paint)
+                canvas.drawLine(75f, 66f, 72f, 74f, paint)
+            }
+            condition == "CLEAR" -> canvas.drawCircle(70f, 43f, 13f, paint)
+            else -> {
+                canvas.drawArc(weatherBounds, 195f, 150f, false, paint)
+                canvas.drawLine(57f, 59f, 84f, 59f, paint)
+            }
+        }
+        return IconCompat.createWithBitmap(bitmap)
     }
 
     /** Уведомление утром — на текущий день. */
