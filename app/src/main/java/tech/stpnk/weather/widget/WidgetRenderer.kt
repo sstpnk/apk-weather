@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
-import android.provider.AlarmClock
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import tech.stpnk.weather.Graph
@@ -74,6 +73,10 @@ object WidgetRenderer {
         val d = day?.parts?.get("d")?.temperatureC ?: data.current?.temperatureC
         val n = day?.parts?.get("n")?.temperatureC ?: data.days.getOrNull(1)?.parts?.get("n")?.temperatureC
         return "Днём ${formatTemp(d, settings.tempUnit)}\nНочью ${formatTemp(n, settings.tempUnit)}"
+    }
+
+    fun dayNightCompact(data: WeatherData, settings: AppSettings): String {
+        return dayNight(data, settings).replace("\n", " · ")
     }
 
     fun dailyTitle(data: WeatherData): String = "Погода на сегодня · ${data.place?.city ?: "—"}"
@@ -238,13 +241,15 @@ object WidgetRenderer {
         manager.updateAppWidget(ComponentName(context, ClockWeatherWidgetProvider::class.java), clock)
 
         val clockInfo = RemoteViews(context.packageName, R.layout.widget_clock_info).apply {
-            setOnClickPendingIntent(R.id.widget_clock, clockIntent(context))
+            setOnClickPendingIntent(R.id.widget_clock_area, clockIntent(context))
             setOnClickPendingIntent(R.id.widget_details, pending)
             setOnClickPendingIntent(R.id.widget_weather, pending)
             setInt(R.id.widget_root, "setBackgroundResource", bg)
-            listOf(R.id.widget_clock, R.id.widget_temp,
+            listOf(R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_daynight,
                 R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
+            setTextViewText(R.id.widget_datecity, bigDateCity(data))
             setTextViewText(R.id.widget_temp, formatTemp(data.current?.temperatureC, settings.tempUnit))
+            setTextViewText(R.id.widget_daynight, dayNightCompact(data, settings))
             setTextViewText(R.id.widget_feels, "Ощущается как: ${formatTemp(data.current?.feelsLikeC, settings.tempUnit)}")
             setTextViewText(R.id.widget_wind, "Ветер: ${formatWind(data.current?.windSpeedMs, settings.windUnit)}" +
                 (windDirectionRu(data.current?.windDirection)?.let { ", $it" } ?: ""))
@@ -294,13 +299,15 @@ object WidgetRenderer {
         }
         manager.updateAppWidget(ComponentName(context, ClockWeatherWidgetProvider::class.java), clock)
         val clockInfo = RemoteViews(context.packageName, R.layout.widget_clock_info).apply {
-            setOnClickPendingIntent(R.id.widget_clock, clockIntent(context))
+            setOnClickPendingIntent(R.id.widget_clock_area, clockIntent(context))
             setOnClickPendingIntent(R.id.widget_details, pending)
             setOnClickPendingIntent(R.id.widget_weather, pending)
             setInt(R.id.widget_root, "setBackgroundResource", backgroundRes(Graph.settings.load().widgetTransparency, night))
-            listOf(R.id.widget_clock, R.id.widget_temp,
+            listOf(R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_daynight,
                 R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
             setTextViewText(R.id.widget_temp, "—")
+            setTextViewText(R.id.widget_datecity, "Нет данных")
+            setTextViewText(R.id.widget_daynight, "Днём — · Ночью —")
             setTextViewText(R.id.widget_feels, "Нет данных")
         }
         manager.updateAppWidget(ComponentName(context, ClockInfoWeatherWidgetProvider::class.java), clockInfo)
@@ -317,7 +324,7 @@ object WidgetRenderer {
     }
 
     private fun clockIntent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 2, Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, 2, Intent(context, ClockLaunchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

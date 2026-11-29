@@ -9,6 +9,8 @@ import tech.stpnk.weather.domain.model.DayPartForecast
 import tech.stpnk.weather.domain.model.GeoPlace
 import tech.stpnk.weather.domain.model.HourForecast
 import tech.stpnk.weather.domain.model.WeatherData
+import tech.stpnk.weather.data.prefs.AppSettings
+import tech.stpnk.weather.data.prefs.TempUnit
 
 /** Чистые построители текстов виджетов/уведомлений. */
 class WidgetTextTest {
@@ -72,6 +74,13 @@ class WidgetTextTest {
     @Test
     fun `дата и город в большом виджете`() {
         assertTrue(WidgetRenderer.bigDateCity(data()).endsWith(" · Москва"))
+    }
+
+    @Test
+    fun `дневная и ночная температура виджета в одной строке с выбранными единицами`() {
+        assertEquals("Днём +11° · Ночью +4°", WidgetRenderer.dayNightCompact(data(), AppSettings()))
+        assertEquals("Днём +52° · Ночью +39°", WidgetRenderer.dayNightCompact(data(), AppSettings(tempUnit = TempUnit.FAHRENHEIT)))
+        assertEquals("Днём — · Ночью —", WidgetRenderer.dayNightCompact(WeatherData(), AppSettings()))
     }
 
     @Test
