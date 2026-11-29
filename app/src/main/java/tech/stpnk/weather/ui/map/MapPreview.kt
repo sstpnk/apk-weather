@@ -57,8 +57,9 @@ fun MapPreviewCard(
             setTileSource(YandexTileSource())
             setMultiTouchControls(false)
             setMinZoomLevel(3.0)
-            setMaxZoomLevel(RADAR_MAX_ZOOM)
-            controller.setZoom(8.8)
+            // Базовая карта остаётся детальной; радар масштабирует последний нативный z7-тайл.
+            setMaxZoomLevel(MAP_MAX_ZOOM)
+            controller.setZoom(RADAR_NATIVE_MAX_ZOOM.toDouble())
             controller.setCenter(GeoPoint(lat, lon))
             val marker = Marker(this).apply {
                 position = GeoPoint(lat, lon)

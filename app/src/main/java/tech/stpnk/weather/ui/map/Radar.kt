@@ -35,7 +35,7 @@ object RadarFeed {
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string() ?: return@withContext emptyList()
                 val parsed = json.decodeFromString(RadarWrapper.serializer(), body)
-                val frames = parsed.radar?.past.orEmpty().takeLast(8)
+                val frames = parsed.radar?.past.orEmpty().takeLast(6)
                 if (frames.isNotEmpty()) {
                     cache = frames
                     cachedAt = System.currentTimeMillis()
@@ -48,9 +48,10 @@ object RadarFeed {
 
 /** Тайлы конкретного кадра радара: {path}/256/{z}/{x}/{y}/2/1_1.png. */
 class RadarTileSource(frame: RadarFrame) : OnlineTileSourceBase(
-    "rainviewer-radar-v2",
+    // Новое имя не использует закэшированные PNG с "Zoom Level Not Supported".
+    "rainviewer-radar-v3-z7",
     0,
-    RADAR_MAX_ZOOM.toInt(),
+    RADAR_NATIVE_MAX_ZOOM,
     256,
     ".png",
     arrayOf("https://tilecache.rainviewer.com${frame.path}/256/"),

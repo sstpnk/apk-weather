@@ -2,22 +2,24 @@ package tech.stpnk.weather.ui.map
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -38,15 +39,22 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
-/** Интерактивная карта на тайлах Яндекса + анимированный радар осадков. */
+/** Интерактивная карта на тайлах Яндекса + радар осадков с ручным выбором кадра. */
 @Composable
 fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
     val context = LocalContext.current
     val frames by produceState(initialValue = emptyList<RadarFrame>()) {
         value = RadarFeed.frames(Graph.http)
     }
-    var frameLabel by remember { mutableStateOf("") }
+    var frameIndex by remember { mutableIntStateOf(0) }
+    val activeFrame = frames.getOrNull(frameIndex)
+    val frameLabel = activeFrame?.let {
+        Instant.ofEpochSecond(it.time)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
+    }
 
     val mapView = remember(context, cityName, lat, lon) {
         configureOsmdroid(context)
@@ -54,8 +62,10 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
             setTileSource(YandexTileSource())
             setMultiTouchControls(true)
             setMinZoomLevel(3.0)
-            setMaxZoomLevel(RADAR_MAX_ZOOM)
-            controller.setZoom(9.0)
+            setMaxZoomLevel(MAP_MAX_ZOOM)
+            // Первый кадр запрашивается в единственном нативном масштабе радара.
+            // Так cache-аппроксиматор сможет безопасно увеличивать его при жесте.
+            controller.setZoom(RADAR_NATIVE_MAX_ZOOM.toDouble())
             controller.setCenter(GeoPoint(lat, lon))
             val marker = Marker(this).apply {
                 position = GeoPoint(lat, lon)
@@ -68,17 +78,11 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
     }
 
     androidx.compose.runtime.LaunchedEffect(frames) {
-        if (frames.isEmpty()) return@LaunchedEffect
-        var index = 0
-        while (true) {
-            val frame = frames[index % frames.size]
-            mapView.replaceRadarOverlay(radarOverlay(context, frame))
-            frameLabel = Instant.ofEpochSecond(frame.time)
-                .atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
-            index++
-            delay(800)
-        }
+        // По умолчанию — самый свежий кадр, далее время выбирает только пользователь.
+        frameIndex = frames.lastIndex.coerceAtLeast(0)
+    }
+    androidx.compose.runtime.LaunchedEffect(activeFrame) {
+        activeFrame?.let { mapView.replaceRadarOverlay(radarOverlay(context, it)) }
     }
 
     DisposableEffect(mapView) {
@@ -107,11 +111,36 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
             }
             Text(cityName, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text(
-                if (frameLabel.isEmpty()) "радар…" else "радар $frameLabel",
+                if (frameLabel == null) "радар…" else "радар $frameLabel",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(end = 12.dp),
             )
+        }
+
+        if (frames.isNotEmpty()) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xD90D0F12))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Радар", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(frameLabel ?: "—", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                }
+                Slider(
+                    value = frameIndex.toFloat(),
+                    onValueChange = { value ->
+                        frameIndex = value.roundToInt().coerceIn(0, frames.lastIndex)
+                    },
+                    valueRange = 0f..frames.lastIndex.toFloat(),
+                    steps = (frames.size - 2).coerceAtLeast(0),
+                )
+            }
         }
     }
 }

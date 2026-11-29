@@ -14,8 +14,9 @@ import org.osmdroid.views.overlay.TilesOverlay
 import tech.stpnk.weather.R
 import java.io.File
 
-/** Радар RainViewer публикует тайлы только до этого масштаба. */
-const val RADAR_MAX_ZOOM = 10.0
+/** RainViewer публикует нативные радарные тайлы только до z7. */
+const val RADAR_NATIVE_MAX_ZOOM = 7
+const val MAP_MAX_ZOOM = 18.0
 
 /** Общие вещи карт: конфигурация osmdroid, источники тайлов, пин, оверлей радара. */
 fun configureOsmdroid(context: Context) {
@@ -56,14 +57,17 @@ fun pinDrawable(context: Context): BitmapDrawable {
 /** Оверлей радара осадков поверх карты. */
 fun radarOverlay(context: Context, frame: RadarFrame): TilesOverlay {
     val provider = MapTileProviderBasic(context, RadarTileSource(frame))
-    return TilesOverlay(provider, context).apply {
+    return RadarTilesOverlay(provider, context).apply {
         loadingBackgroundColor = android.graphics.Color.TRANSPARENT
         loadingLineColor = android.graphics.Color.TRANSPARENT
     }
 }
 
 fun MapView.replaceRadarOverlay(overlay: TilesOverlay?) {
-    overlays.removeAll { it is TilesOverlay }
+    // Базовый TilesOverlay самой MapView не трогаем: удаляем только прежний радар.
+    overlays.removeAll { it is RadarTilesOverlay }
     if (overlay != null) overlays.add(overlay)
     invalidate()
 }
+
+private class RadarTilesOverlay(provider: MapTileProviderBasic, context: Context) : TilesOverlay(provider, context)
