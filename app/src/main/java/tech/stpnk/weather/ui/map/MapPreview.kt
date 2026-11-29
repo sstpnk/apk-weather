@@ -18,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,20 +35,24 @@ import org.osmdroid.views.overlay.Marker
 import tech.stpnk.weather.Graph
 
 /**
- * Карточка «Погода на карте»: настоящая карта на тайлах Яндекса + радар осадков,
+ * Карточка «Погода на карте»: настоящая карта на тайлах Яндекса + слой осадков,
  * плашка-баннер поверх. Клик открывает полноэкранную карту. Внутри не интерактивна.
  */
 @Composable
 fun MapPreviewCard(
     cityName: String,
+    cityUrl: String,
     lat: Double,
     lon: Double,
     banner: String?,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val frames by produceState(initialValue = emptyList<RadarFrame>()) {
-        value = RadarFeed.frames(Graph.http)
+    var timelines by remember(cityUrl, lat, lon) {
+        mutableStateOf<Map<WeatherMapLayer, List<YandexMapFrame>>>(emptyMap())
+    }
+    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon) {
+        timelines = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
     }
 
     val mapView = remember(context, cityName, lat, lon) {
@@ -56,10 +60,9 @@ fun MapPreviewCard(
         MapView(context).apply {
             setTileSource(YandexTileSource())
             setMultiTouchControls(false)
-            setMinZoomLevel(3.0)
-            // Базовая карта остаётся детальной; радар масштабирует последний нативный z7-тайл.
+            setMinZoomLevel(MAP_MIN_ZOOM)
             setMaxZoomLevel(MAP_MAX_ZOOM)
-            controller.setZoom(RADAR_NATIVE_MAX_ZOOM.toDouble())
+            controller.setZoom(7.0)
             controller.setCenter(GeoPoint(lat, lon))
             val marker = Marker(this).apply {
                 position = GeoPoint(lat, lon)
@@ -71,8 +74,10 @@ fun MapPreviewCard(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(frames) {
-        frames.lastOrNull()?.let { mapView.replaceRadarOverlay(radarOverlay(context, it)) }
+    androidx.compose.runtime.LaunchedEffect(timelines) {
+        mapView.replaceWeatherOverlay(
+            timelines[WeatherMapLayer.NOWCAST]?.lastOrNull()?.let { YandexWeatherOverlay(Graph.http, it) },
+        )
     }
     DisposableEffect(mapView) {
         mapView.onResume()

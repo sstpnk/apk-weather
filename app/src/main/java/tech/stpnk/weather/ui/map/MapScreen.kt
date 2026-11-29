@@ -1,6 +1,7 @@
 package tech.stpnk.weather.ui.map
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,19 +9,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,13 +45,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Интерактивная карта на тайлах Яндекса + радар осадков с ручным выбором кадра. */
+/** Интерактивная карта и все погодные растровые слои Яндекс Погоды. */
 @Composable
-fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
+fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBack: () -> Unit) {
     val context = LocalContext.current
-    val frames by produceState(initialValue = emptyList<RadarFrame>()) {
-        value = RadarFeed.frames(Graph.http)
+    var timelines by remember(cityUrl, lat, lon) {
+        mutableStateOf<Map<WeatherMapLayer, List<YandexMapFrame>>>(emptyMap())
     }
+    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon) {
+        timelines = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
+    }
+    var selectedLayer by remember { mutableStateOf(WeatherMapLayer.NOWCAST) }
+    val frames = timelines[selectedLayer].orEmpty()
     var frameIndex by remember { mutableIntStateOf(0) }
     val activeFrame = frames.getOrNull(frameIndex)
     val frameLabel = activeFrame?.let {
@@ -61,11 +70,9 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
         MapView(context).apply {
             setTileSource(YandexTileSource())
             setMultiTouchControls(true)
-            setMinZoomLevel(3.0)
+            setMinZoomLevel(MAP_MIN_ZOOM)
             setMaxZoomLevel(MAP_MAX_ZOOM)
-            // Первый кадр запрашивается в единственном нативном масштабе радара.
-            // Так cache-аппроксиматор сможет безопасно увеличивать его при жесте.
-            controller.setZoom(RADAR_NATIVE_MAX_ZOOM.toDouble())
+            controller.setZoom(8.0)
             controller.setCenter(GeoPoint(lat, lon))
             val marker = Marker(this).apply {
                 position = GeoPoint(lat, lon)
@@ -77,12 +84,17 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(timelines) {
+        if (selectedLayer !in timelines) {
+            selectedLayer = timelines.keys.firstOrNull() ?: WeatherMapLayer.NOWCAST
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(frames) {
         // По умолчанию — самый свежий кадр, далее время выбирает только пользователь.
         frameIndex = frames.lastIndex.coerceAtLeast(0)
     }
     androidx.compose.runtime.LaunchedEffect(activeFrame) {
-        activeFrame?.let { mapView.replaceRadarOverlay(radarOverlay(context, it)) }
+        mapView.replaceWeatherOverlay(activeFrame?.let { YandexWeatherOverlay(Graph.http, it) })
     }
 
     DisposableEffect(mapView) {
@@ -111,14 +123,14 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
             }
             Text(cityName, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text(
-                if (frameLabel == null) "радар…" else "радар $frameLabel",
+                if (frameLabel == null) "карта…" else "${selectedLayer.title.lowercase()} $frameLabel",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(end = 12.dp),
             )
         }
 
-        if (frames.isNotEmpty()) {
+        if (timelines.isNotEmpty()) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -129,17 +141,33 @@ fun MapScreen(cityName: String, lat: Double, lon: Double, onBack: () -> Unit) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Радар", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(selectedLayer.title, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Text(frameLabel ?: "—", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
-                Slider(
-                    value = frameIndex.toFloat(),
-                    onValueChange = { value ->
-                        frameIndex = value.roundToInt().coerceIn(0, frames.lastIndex)
-                    },
-                    valueRange = 0f..frames.lastIndex.toFloat(),
-                    steps = (frames.size - 2).coerceAtLeast(0),
-                )
+                if (frames.size > 1) {
+                    Slider(
+                        value = frameIndex.toFloat(),
+                        onValueChange = { value ->
+                            frameIndex = value.roundToInt().coerceIn(0, frames.lastIndex)
+                        },
+                        valueRange = 0f..frames.lastIndex.toFloat(),
+                        steps = (frames.size - 2).coerceAtLeast(0),
+                    )
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    timelines.keys.forEach { layer ->
+                        FilterChip(
+                            selected = selectedLayer == layer,
+                            onClick = { selectedLayer = layer },
+                            label = { Text(layer.title) },
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                    }
+                }
             }
         }
     }

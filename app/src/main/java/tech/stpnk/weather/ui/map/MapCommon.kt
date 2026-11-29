@@ -6,16 +6,13 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import androidx.core.content.ContextCompat
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.TilesOverlay
 import tech.stpnk.weather.R
 import java.io.File
 
-/** RainViewer публикует нативные радарные тайлы только до z7. */
-const val RADAR_NATIVE_MAX_ZOOM = 7
+const val MAP_MIN_ZOOM = 5.0
 const val MAP_MAX_ZOOM = 18.0
 
 /** Общие вещи карт: конфигурация osmdroid, источники тайлов, пин, оверлей радара. */
@@ -54,20 +51,14 @@ fun pinDrawable(context: Context): BitmapDrawable {
     return BitmapDrawable(context.resources, bitmap)
 }
 
-/** Оверлей радара осадков поверх карты. */
-fun radarOverlay(context: Context, frame: RadarFrame): TilesOverlay {
-    val provider = MapTileProviderBasic(context, RadarTileSource(frame))
-    return RadarTilesOverlay(provider, context).apply {
-        loadingBackgroundColor = android.graphics.Color.TRANSPARENT
-        loadingLineColor = android.graphics.Color.TRANSPARENT
+/** Заменяет только слой прогноза Яндекс Погоды, сохраняя базовую карту и пин города. */
+fun MapView.replaceWeatherOverlay(overlay: YandexWeatherOverlay?) {
+    overlays.filterIsInstance<YandexWeatherOverlay>().forEach { it.release() }
+    overlays.removeAll { it is YandexWeatherOverlay }
+    overlay?.let {
+        it.bind(this)
+        val markerIndex = overlays.indexOfFirst { item -> item is org.osmdroid.views.overlay.Marker }
+        overlays.add(if (markerIndex >= 0) markerIndex else overlays.size, it)
     }
-}
-
-fun MapView.replaceRadarOverlay(overlay: TilesOverlay?) {
-    // Базовый TilesOverlay самой MapView не трогаем: удаляем только прежний радар.
-    overlays.removeAll { it is RadarTilesOverlay }
-    if (overlay != null) overlays.add(overlay)
     invalidate()
 }
-
-private class RadarTilesOverlay(provider: MapTileProviderBasic, context: Context) : TilesOverlay(provider, context)
