@@ -1,6 +1,7 @@
 package tech.stpnk.weather.ui.cities
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,7 @@ import tech.stpnk.weather.data.geo.GeoHit
 fun CitiesScreen(viewModel: CitiesViewModel, onRequestLocation: () -> Unit, onBack: () -> Unit) {
     val state by viewModel.state.collectAsState()
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +174,8 @@ private fun CityRow(city: CityEntry, selected: Boolean, onSelect: () -> Unit, on
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(city.name, fontSize = 16.sp)
+            Text(city.name, fontSize = 16.sp, color = MaterialTheme.colorScheme.onBackground)
+            if (selected) Text("Выбран", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
             city.region?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)) }
         }
         if (selected) {

@@ -55,4 +55,24 @@ class CitiesStoreTest {
         assertEquals("Москва", store.selected().name)
         assertTrue(store.cities().none { it.name == "Тула" })
     }
+
+    @Test
+    fun `повторное добавление обновляет координаты выбранного города`() {
+        val store = CitiesStore(FakeKv())
+        val current = store.selected().copy(lat = 55.9, lon = 37.7)
+        store.add(current)
+        assertEquals(1, store.cities().size)
+        assertEquals(current, store.selected())
+    }
+
+    @Test
+    fun `повторное добавление удаленного города не восстанавливает старый выбор`() {
+        val store = CitiesStore(FakeKv())
+        val tula = CityEntry("Тула", "https://yandex.ru/pogoda/ru/tula")
+        store.add(tula)
+        store.select(tula.url)
+        store.remove(tula.url)
+        store.add(tula)
+        assertEquals("Москва", store.selected().name)
+    }
 }

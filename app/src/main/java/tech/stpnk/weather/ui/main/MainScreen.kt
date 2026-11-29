@@ -383,14 +383,18 @@ private fun HourlyStrip(
                     // время сверху, иконка ниже, подпись ещё ниже — как у соседних ячеек
                     Text(cell.time, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                     Spacer(Modifier.height(6.dp))
-                    Icon(
-                        painterResource(if (cell.rise) R.drawable.ic_sunrise else R.drawable.ic_sunset),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(if (cell.rise) "восход" else "закат", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                    Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(if (cell.rise) R.drawable.ic_sunrise else R.drawable.ic_sunset),
+                            contentDescription = null,
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(27.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.height(23.dp), contentAlignment = Alignment.Center) {
+                        Text(if (cell.rise) "восход" else "закат", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                    }
                 }
                 is HourCell.Hour -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(cell.data.time, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)

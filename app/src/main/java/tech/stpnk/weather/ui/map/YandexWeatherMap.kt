@@ -3,6 +3,7 @@ package tech.stpnk.weather.ui.map
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +32,6 @@ import tech.stpnk.weather.data.yandex.YandexWebSource
 import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
-import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -79,15 +79,12 @@ object YandexMapFeed {
                 .addQueryParameter("via", "mnc")
                 .addQueryParameter("lat", lat.toString())
                 .addQueryParameter("lon", lon.toString())
-                .addQueryParameter("_rsc", UUID.randomUUID().toString().replace("-", ""))
                 .build()
             val request = Request.Builder()
                 .url(mapUrl)
                 .header("User-Agent", YandexWebSource.USER_AGENT)
-                .header("Accept", "text/x-component")
+                .header("Accept", "text/html")
                 .header("Accept-Language", "ru-RU,ru;q=0.9")
-                .header("RSC", "1")
-                .header("Next-Url", city.encodedPath)
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code} для карты Яндекс Погоды")
@@ -105,6 +102,8 @@ object YandexMapFeed {
 @VisibleForTesting
 internal class MapTimelineParser(private val json: Json = Json { ignoreUnknownKeys = true }) {
     fun parse(payload: String): Map<WeatherMapLayer, List<YandexMapFrame>> {
+        val direct = extractTimelines(payload)
+        if (direct != null) return frames(direct)
         val rows = linkedMapOf<String, JsonElement>()
         payload.lineSequence().forEach { line ->
             val separator = line.indexOf(':')
@@ -117,9 +116,38 @@ internal class MapTimelineParser(private val json: Json = Json { ignoreUnknownKe
         }
         val resolved = rows.values.map { resolve(it, rows) }
         val timelines = resolved.firstNotNullOfOrNull { findTimelines(it) } ?: return emptyMap()
+        return frames(timelines)
+    }
+
+    private fun frames(timelines: JsonObject): Map<WeatherMapLayer, List<YandexMapFrame>> {
         return WeatherMapLayer.entries.associateWith { layer ->
             (timelines[layer.timelineKey] as? JsonArray).orEmpty().mapNotNull { frame(layer, it as? JsonObject) }
         }.filterValues { it.isNotEmpty() }
+    }
+
+    private fun extractTimelines(payload: String): JsonObject? {
+        val key = payload.indexOf("\"timelines\":")
+        if (key < 0) return null
+        val start = payload.indexOf('{', key + "\"timelines\":".length)
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until payload.length) {
+            val c = payload[i]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') inString = false
+            } else when (c) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> if (--depth == 0) {
+                    return runCatching { json.parseToJsonElement(payload.substring(start, i + 1)) as? JsonObject }.getOrNull()
+                }
+            }
+        }
+        return null
     }
 
     private fun resolve(node: JsonElement, rows: Map<String, JsonElement>, depth: Int = 0): JsonElement {
@@ -181,6 +209,9 @@ class YandexWeatherOverlay(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache = ConcurrentHashMap<String, Pair<ViewportRequest, Bitmap>>()
     @Volatile private var loadingKey: String? = null
+    @Volatile private var released = false
+    @Volatile private var failedKey: String? = null
+    @Volatile private var retryAfter = 0L
     private var mapViewRef = WeakReference<MapView>(null)
 
     fun bind(mapView: MapView) {
@@ -189,8 +220,11 @@ class YandexWeatherOverlay(
 
     fun release() {
         scope.cancel()
-        cache.values.forEach { (_, bitmap) -> bitmap.recycle() }
-        cache.clear()
+        synchronized(cache) {
+            released = true
+            cache.values.forEach { (_, bitmap) -> bitmap.recycle() }
+            cache.clear()
+        }
     }
 
     override fun draw(canvas: Canvas, projection: Projection) {
@@ -201,13 +235,27 @@ class YandexWeatherOverlay(
     }
 
     private fun load(viewport: ViewportRequest) {
-        if (loadingKey == viewport.key) return
+        if (released || loadingKey != null) return
+        if (failedKey == viewport.key && System.currentTimeMillis() < retryAfter) return
         loadingKey = viewport.key
         scope.launch {
             val bitmap = runCatching { download(viewport) }.getOrNull()
-            if (bitmap != null) cache[viewport.key] = viewport to bitmap
+            synchronized(cache) {
+                if (released) {
+                    bitmap?.recycle()
+                } else if (bitmap != null) {
+                    if (cache.size >= 4) cache.clear()
+                    cache[viewport.key] = viewport to bitmap
+                    failedKey = null
+                } else {
+                    failedKey = viewport.key
+                    retryAfter = System.currentTimeMillis() + 5_000L
+                }
+            }
             loadingKey = null
-            mapViewRef.get()?.post { mapViewRef.get()?.invalidate() }
+            if (!released) mapViewRef.get()?.postDelayed(
+                { mapViewRef.get()?.invalidate() }, if (bitmap == null) 5_000L else 0L,
+            )
         }
     }
 
@@ -228,8 +276,20 @@ class YandexWeatherOverlay(
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val bytes = response.body?.bytes() ?: return null
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            return colorize(decoded, frame.layer)
         }
+    }
+
+    private fun colorize(source: Bitmap, layer: WeatherMapLayer): Bitmap {
+        val width = source.width
+        val height = source.height
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        for (i in pixels.indices) {
+            pixels[i] = WeatherRasterColor.color(layer, pixels[i])
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).also { source.recycle() }
     }
 
     private fun drawBitmap(canvas: Canvas, projection: Projection, viewport: ViewportRequest, bitmap: Bitmap) {
@@ -291,5 +351,51 @@ class YandexWeatherOverlay(
         val north: Double,
     ) {
         val key: String = "$x:$y:$width:$height"
+    }
+}
+
+/** Стопы и диапазоны соответствуют шкалам, опубликованным на карте Яндекс Погоды. */
+internal object WeatherRasterColor {
+    private val temperature = listOf(-40f to 0x170042, -30f to 0x430089, -23f to 0x1e00b8, -18f to 0x1919ff, -13f to 0x0066ff, -7f to 0x11bcfa, -2f to 0x4ee2ed, 0f to 0xc6f0ff, 4f to 0x00c45d, 9f to 0x529100, 14f to 0x9abf00, 20f to 0xede615, 25f to 0xf4ad33, 31f to 0xdd6e48, 36f to 0xb54e54, 40f to 0x802f4c)
+    private val wind = listOf(0f to 0x7335d9, 3f to 0x2d7df4, 7f to 0x1cd060, 11f to 0xeeba1d, 17f to 0xe64f2b, 21f to 0xbc2d48, 30f to 0x38003f)
+    private val pressure = listOf(525f to 0xfaf99b, 613f to 0xdded75, 678f to 0x6ccd69, 703f to 0x20ad97, 734f to 0x037dab, 755f to 0x2e2c91, 780f to 0x210c2c)
+    private val snow = listOf(0f to 0x5b6b84, 1f to 0x37acff, 10f to 0x7fe0ff, 250f to 0xffffff, 500f to 0xffffff)
+
+    fun color(layer: WeatherMapLayer, pixel: Int): Int {
+        val alpha = pixel ushr 24 and 0xff
+        if (layer == WeatherMapLayer.NOWCAST) {
+            val red = pixel ushr 16 and 0xff
+            val strength = alpha * red / (255f * 255f)
+            return when {
+                strength >= .625f -> 0xb44a698f.toInt()
+                strength >= .375f -> 0xa5758fba.toInt()
+                strength >= .0625f -> 0x969cb3d6.toInt()
+                else -> 0
+            }
+        }
+        if (alpha == 0) return 0
+        val fraction = alpha / 255f
+        val (value, palette) = when (layer) {
+            WeatherMapLayer.TEMPERATURE -> (-40f + 80f * fraction) to temperature
+            WeatherMapLayer.WIND -> (30f * fraction) to wind
+            WeatherMapLayer.PRESSURE -> (300f + 500f * fraction) to pressure
+            WeatherMapLayer.SNOW -> (-2.1f + 502.1f * fraction) to snow
+            WeatherMapLayer.NOWCAST -> return 0
+        }
+        return 0xb0000000.toInt() or interpolate(value, palette)
+    }
+
+    private fun interpolate(value: Float, palette: List<Pair<Float, Int>>): Int {
+        val upper = palette.indexOfFirst { value <= it.first }
+        if (upper <= 0) return if (upper == 0) palette.first().second else palette.last().second
+        val (loValue, loColor) = palette[upper - 1]
+        val (hiValue, hiColor) = palette[upper]
+        val t = ((value - loValue) / (hiValue - loValue)).coerceIn(0f, 1f)
+        fun channel(shift: Int): Int {
+            val lo = loColor shr shift and 255
+            val hi = hiColor shr shift and 255
+            return (lo + (hi - lo) * t).toInt().coerceIn(0, 255)
+        }
+        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 }

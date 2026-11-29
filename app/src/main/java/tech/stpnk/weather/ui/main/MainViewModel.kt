@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import tech.stpnk.weather.Graph
 import tech.stpnk.weather.data.repo.LoadOutcome
 import tech.stpnk.weather.data.prefs.WeatherProvider
+import tech.stpnk.weather.data.cities.CityEntry
 import tech.stpnk.weather.domain.model.WeatherData
 
 sealed interface MainUiState {
@@ -25,7 +26,7 @@ class MainViewModel : ViewModel() {
 
     private val repository = Graph.repository
     private val cities = Graph.cities
-    private var loadedUrl: String? = null
+    private var loadedCity: CityEntry? = null
     private var loadedProvider: WeatherProvider? = null
 
     private val _state = MutableStateFlow<MainUiState>(MainUiState.Loading)
@@ -38,7 +39,7 @@ class MainViewModel : ViewModel() {
     fun refresh(force: Boolean = false) {
         val city = cities.selected()
         val provider = Graph.settings.load().weatherProvider
-        loadedUrl = city.url
+        loadedCity = city
         loadedProvider = provider
         val previous = _state.value
         _state.value = if (previous is MainUiState.Content) {
@@ -57,7 +58,9 @@ class MainViewModel : ViewModel() {
 
     /** Вызывается из onResume: если пользователь сменил город — перезагружаем. */
     fun refreshIfCityChanged() {
-        val url = cities.selected().url
-        if (url != loadedUrl || Graph.settings.load().weatherProvider != loadedProvider) refresh()
+        val city = cities.selected()
+        if (city != loadedCity || Graph.settings.load().weatherProvider != loadedProvider) {
+            refresh(force = city.url == loadedCity?.url && city != loadedCity)
+        }
     }
 }

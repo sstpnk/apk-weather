@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -52,8 +53,12 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
     var timelines by remember(cityUrl, lat, lon) {
         mutableStateOf<Map<WeatherMapLayer, List<YandexMapFrame>>>(emptyMap())
     }
-    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon) {
+    var reload by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon, reload) {
+        loading = true
         timelines = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
+        loading = false
     }
     var selectedLayer by remember { mutableStateOf(WeatherMapLayer.NOWCAST) }
     val frames = timelines[selectedLayer].orEmpty()
@@ -62,13 +67,14 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
     val frameLabel = activeFrame?.let {
         Instant.ofEpochSecond(it.time)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
+            .format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.forLanguageTag("ru")))
     }
 
     val mapView = remember(context, cityName, lat, lon) {
         configureOsmdroid(context)
         MapView(context).apply {
             setTileSource(YandexTileSource())
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             setMultiTouchControls(true)
             setMinZoomLevel(MAP_MIN_ZOOM)
             setMaxZoomLevel(MAP_MAX_ZOOM)
@@ -90,8 +96,8 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
         }
     }
     androidx.compose.runtime.LaunchedEffect(frames) {
-        // По умолчанию — самый свежий кадр, далее время выбирает только пользователь.
-        frameIndex = frames.lastIndex.coerceAtLeast(0)
+        val now = Instant.now().epochSecond
+        frameIndex = frames.indices.minByOrNull { kotlin.math.abs(frames[it].time - now) } ?: 0
     }
     androidx.compose.runtime.LaunchedEffect(activeFrame) {
         mapView.replaceWeatherOverlay(activeFrame?.let { YandexWeatherOverlay(Graph.http, it) })
@@ -123,7 +129,7 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
             }
             Text(cityName, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text(
-                if (frameLabel == null) "карта…" else "${selectedLayer.title.lowercase()} $frameLabel",
+                if (frameLabel == null) (if (loading) "загрузка…" else "нет данных") else "${selectedLayer.title.lowercase()} $frameLabel",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(end = 12.dp),
@@ -140,10 +146,6 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
                     .background(Color(0xD90D0F12))
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(selectedLayer.title, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Text(frameLabel ?: "—", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                }
                 if (frames.size > 1) {
                     Slider(
                         value = frameIndex.toFloat(),
@@ -168,6 +170,16 @@ fun MapScreen(cityName: String, cityUrl: String, lat: Double, lon: Double, onBac
                         androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
                     }
                 }
+            }
+        } else if (!loading) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xD90D0F12))
+                    .padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Не удалось загрузить данные карты", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { reload++ }) { Text("Повторить") }
             }
         }
     }

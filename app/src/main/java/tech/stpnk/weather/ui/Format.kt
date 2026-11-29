@@ -99,7 +99,7 @@ fun weatherIconRes(condition: String?, conditionText: String?, daytime: Boolean?
     return when {
         code == "CLEAR" -> if (isDay) R.drawable.ic_w_clear_day else R.drawable.ic_w_clear_night
         code == "PARTLY_CLOUDY" -> if (isDay) R.drawable.ic_w_partly_day else R.drawable.ic_w_partly_night
-        code == "CLOUDY" -> R.drawable.ic_w_partly_day
+        code == "CLOUDY" -> R.drawable.ic_w_cloudy
         code == "OVERCAST" -> R.drawable.ic_w_overcast
         code?.contains("THUNDER") == true -> R.drawable.ic_w_storm
         code == "SLEET" || code?.contains("SNOW") == true -> R.drawable.ic_w_snow

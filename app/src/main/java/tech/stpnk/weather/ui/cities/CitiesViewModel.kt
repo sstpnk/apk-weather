@@ -85,13 +85,15 @@ class CitiesViewModel : ViewModel() {
                 _state.update { it.copy(locationWorking = false, error = "Не удалось определить координаты — включите геолокацию") }
                 return@launch
             }
-            val name = runCatching { geo.reverse(coords.first, coords.second) }.getOrNull()
+            val name = runCatching { Graph.location.cityName(coords.first, coords.second) }.getOrNull()
+                ?: runCatching { geo.reverse(coords.first, coords.second) }.getOrNull()
             if (name.isNullOrBlank()) {
                 _state.update { it.copy(locationWorking = false, error = "Не удалось определить город") }
                 return@launch
             }
             // Берём ближайший к нашим координатам результат поиска — у него есть английское имя для слага
             val hit = runCatching { geo.nearestFor(name, coords.first, coords.second) }.getOrNull()
+                ?.copy(lat = coords.first, lon = coords.second)
                 ?: GeoHit(name = name, lat = coords.first, lon = coords.second)
             add(hit)
             _state.update { it.copy(locationWorking = false) }

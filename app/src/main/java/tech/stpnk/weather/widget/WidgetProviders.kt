@@ -57,3 +57,10 @@ class ClockWeatherWidgetProvider : AppWidgetProvider() {
         refreshAndRender(context, this)
     }
 }
+
+/** 5×1: часы и подробные текущие условия. */
+class ClockInfoWeatherWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        refreshAndRender(context, this)
+    }
+}

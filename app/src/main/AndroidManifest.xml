@@ -74,6 +74,14 @@
                 android:resource="@xml/widget_clock_info" />
         </receiver>
 
+        <receiver android:name=".widget.ClockInfoWeatherWidgetProvider" android:exported="false"
+            android:label="Часы и подробная погода">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info_info" />
+        </receiver>
+
         <receiver
             android:name=".widget.DayPartsWeatherWidgetProvider"
             android:exported="false">

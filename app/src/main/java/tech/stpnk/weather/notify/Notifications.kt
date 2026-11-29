@@ -9,13 +9,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
+import tech.stpnk.weather.Graph
 import tech.stpnk.weather.MainActivity
 import tech.stpnk.weather.R
 import tech.stpnk.weather.domain.model.WeatherData
@@ -63,7 +63,7 @@ object Notifications {
         val temp = formatTemp(data.current?.temperatureC)
         val condition = conditionTextRu(data.current?.condition) ?: "Погода"
         val notification = NotificationCompat.Builder(context, CHANNEL_SHADE)
-            .setSmallIcon(statusIcon(data.current?.temperatureC, data.current?.condition))
+            .setSmallIcon(statusIcon(formatTemp(data.current?.temperatureC, Graph.settings.load().tempUnit)))
             .setContentTitle("$temp · $condition")
             .setContentText(shadeSummary(data))
             .setCustomContentView(views)
@@ -104,11 +104,8 @@ object Notifications {
         }
     }
 
-    /**
-     * Android в статус-баре рисует только одноцветную маску. Поэтому знак
-     * объединяет число и минимальный символ погоды в одном белом силуэте.
-     */
-    private fun statusIcon(temperatureC: Int?, condition: String?): IconCompat {
+    /** Крупная одноцветная температура для системной строки состояния. */
+    private fun statusIcon(label: String): IconCompat {
         val size = 96
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -117,28 +114,9 @@ object Notifications {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val label = temperatureC?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
-        // Температура занимает большую часть знака: на 18–24dp она читается раньше символа погоды.
-        paint.textSize = if (label.length <= 2) 60f else 46f
-        canvas.drawText(label, 33f, 70f, paint)
-
-        // Правая полусфера — «погодная» часть знака, как в инь-янь композиции.
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 6f
-        paint.strokeCap = Paint.Cap.ROUND
-        val weatherBounds = RectF(65f, 30f, 91f, 59f)
-        when {
-            condition?.contains("RAIN") == true || condition?.contains("SNOW") == true -> {
-                canvas.drawArc(weatherBounds, 200f, 140f, false, paint)
-                canvas.drawLine(71f, 63f, 68f, 71f, paint)
-                canvas.drawLine(82f, 63f, 79f, 71f, paint)
-            }
-            condition == "CLEAR" -> canvas.drawCircle(78f, 44f, 11f, paint)
-            else -> {
-                canvas.drawArc(weatherBounds, 195f, 150f, false, paint)
-                canvas.drawLine(67f, 57f, 89f, 57f, paint)
-            }
-        }
+        paint.textSize = 86f
+        paint.textScaleX = (90f / paint.measureText(label)).coerceAtMost(1f)
+        canvas.drawText(label, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
         return IconCompat.createWithBitmap(bitmap)
     }
 

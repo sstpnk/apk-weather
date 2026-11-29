@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import tech.stpnk.weather.data.magnetic.MagneticFeed
 import tech.stpnk.weather.data.cities.CityEntry
 import tech.stpnk.weather.domain.model.WeatherData
@@ -20,7 +21,12 @@ class YandexWebSource(
 ) : WeatherSource {
 
     override suspend fun fetch(city: CityEntry): WeatherData = withContext(Dispatchers.IO) {
-        val url = city.url
+        val url = city.url.toHttpUrl().newBuilder().apply {
+            if (city.lat != null && city.lon != null) {
+                setQueryParameter("lat", city.lat.toString())
+                setQueryParameter("lon", city.lon.toString())
+            }
+        }.build()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -33,7 +39,7 @@ class YandexWebSource(
             val html = response.body?.string() ?: throw IOException("Пустой ответ для $url")
             val payload = FlightExtractor.extract(html)
             if (payload.isEmpty()) throw IOException("Не найден flight-поток в ответе для $url")
-            val parsed = parser.parse(payload, sourceUrl = url)
+            val parsed = parser.parse(payload, sourceUrl = url.toString())
             val magnetic = runCatching { MagneticFeed.today(client) }.getOrNull()
             parsed.copy(magneticCurrent = magnetic?.current, magneticMaxToday = magnetic?.maxToday)
         }

@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.provider.AlarmClock
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import tech.stpnk.weather.Graph
@@ -235,6 +236,22 @@ object WidgetRenderer {
             if (icon != null) setImageViewBitmap(R.id.widget_icon, icon.bitmap)
         }
         manager.updateAppWidget(ComponentName(context, ClockWeatherWidgetProvider::class.java), clock)
+
+        val clockInfo = RemoteViews(context.packageName, R.layout.widget_clock_info).apply {
+            setOnClickPendingIntent(R.id.widget_clock, clockIntent(context))
+            setOnClickPendingIntent(R.id.widget_details, pending)
+            setOnClickPendingIntent(R.id.widget_weather, pending)
+            setInt(R.id.widget_root, "setBackgroundResource", bg)
+            listOf(R.id.widget_clock, R.id.widget_temp,
+                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
+            setTextViewText(R.id.widget_temp, formatTemp(data.current?.temperatureC, settings.tempUnit))
+            setTextViewText(R.id.widget_feels, "Ощущается как: ${formatTemp(data.current?.feelsLikeC, settings.tempUnit)}")
+            setTextViewText(R.id.widget_wind, "Ветер: ${formatWind(data.current?.windSpeedMs, settings.windUnit)}" +
+                (windDirectionRu(data.current?.windDirection)?.let { ", $it" } ?: ""))
+            setTextViewText(R.id.widget_pressure, "Давление: ${formatPressure(data.current?.pressureMmHg, settings.pressureUnit)}")
+            if (icon != null) setImageViewBitmap(R.id.widget_icon, icon.bitmap)
+        }
+        manager.updateAppWidget(ComponentName(context, ClockInfoWeatherWidgetProvider::class.java), clockInfo)
     }
 
     fun renderFromCache(context: Context) {
@@ -276,6 +293,17 @@ object WidgetRenderer {
             setTextColor(R.id.widget_temp, main)
         }
         manager.updateAppWidget(ComponentName(context, ClockWeatherWidgetProvider::class.java), clock)
+        val clockInfo = RemoteViews(context.packageName, R.layout.widget_clock_info).apply {
+            setOnClickPendingIntent(R.id.widget_clock, clockIntent(context))
+            setOnClickPendingIntent(R.id.widget_details, pending)
+            setOnClickPendingIntent(R.id.widget_weather, pending)
+            setInt(R.id.widget_root, "setBackgroundResource", backgroundRes(Graph.settings.load().widgetTransparency, night))
+            listOf(R.id.widget_clock, R.id.widget_temp,
+                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
+            setTextViewText(R.id.widget_temp, "—")
+            setTextViewText(R.id.widget_feels, "Нет данных")
+        }
+        manager.updateAppWidget(ComponentName(context, ClockInfoWeatherWidgetProvider::class.java), clockInfo)
     }
 
     // ---------- служебное ----------
@@ -287,6 +315,11 @@ object WidgetRenderer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    private fun clockIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 2, Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun isNight(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

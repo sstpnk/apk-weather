@@ -34,7 +34,16 @@ private data class OpenMeteoHit(
 )
 
 @Serializable
-private data class NominatimResponse(val name: String? = null, val display_name: String? = null)
+private data class NominatimResponse(val name: String? = null, val address: NominatimAddress? = null)
+
+@Serializable
+private data class NominatimAddress(
+    val city: String? = null,
+    val town: String? = null,
+    val village: String? = null,
+    val municipality: String? = null,
+    val hamlet: String? = null,
+)
 
 /**
  * Геокодинг: поиск городов (Open-Meteo, без ключа), реверс координат (Nominatim),
@@ -82,8 +91,10 @@ class GeoSearchSource(private val client: OkHttpClient) {
     suspend fun reverse(lat: Double, lon: Double): String? = withContext(Dispatchers.IO) {
         val url = "https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon&format=jsonv2&accept-language=ru"
         val body = get(url) ?: return@withContext null
-        runCatching { json.decodeFromString(NominatimResponse.serializer(), body) }.getOrNull()
-            ?.name?.takeIf { it.isNotBlank() }
+        val result = runCatching { json.decodeFromString(NominatimResponse.serializer(), body) }.getOrNull()
+        val address = result?.address
+        listOf(address?.city, address?.town, address?.village, address?.municipality, address?.hamlet, result?.name)
+            .firstOrNull { !it.isNullOrBlank() }
     }
 
     /** Строит запись города: кандидаты слага проверяются живой страницей Яндекса. */

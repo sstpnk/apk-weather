@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,10 +30,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import tech.stpnk.weather.Graph
+import java.time.Instant
+import kotlin.math.abs
 
 /**
  * Карточка «Погода на карте»: настоящая карта на тайлах Яндекса + слой осадков,
@@ -48,17 +55,36 @@ fun MapPreviewCard(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeGeneration by remember { mutableIntStateOf(0) }
     var timelines by remember(cityUrl, lat, lon) {
         mutableStateOf<Map<WeatherMapLayer, List<YandexMapFrame>>>(emptyMap())
     }
-    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon) {
-        timelines = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeGeneration++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon, resumeGeneration) {
+        while (true) {
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val fresh = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
+                if (fresh.isNotEmpty()) timelines = fresh
+            }
+            delay(5 * 60_000L)
+        }
     }
 
     val mapView = remember(context, cityName, lat, lon) {
         configureOsmdroid(context)
         MapView(context).apply {
+            // Compose can detach and reattach the Android view while the card remains alive.
+            // Keep its tile provider until DisposableEffect disposes the card itself.
+            setDestroyMode(false)
             setTileSource(YandexTileSource())
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             setMultiTouchControls(false)
             setMinZoomLevel(MAP_MIN_ZOOM)
             setMaxZoomLevel(MAP_MAX_ZOOM)
@@ -74,9 +100,10 @@ fun MapPreviewCard(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(timelines) {
+    androidx.compose.runtime.LaunchedEffect(mapView, timelines) {
         mapView.replaceWeatherOverlay(
-            timelines[WeatherMapLayer.NOWCAST]?.lastOrNull()?.let { YandexWeatherOverlay(Graph.http, it) },
+            timelines[WeatherMapLayer.NOWCAST]?.minByOrNull { abs(it.time - Instant.now().epochSecond) }
+                ?.let { YandexWeatherOverlay(Graph.http, it) },
         )
     }
     DisposableEffect(mapView) {

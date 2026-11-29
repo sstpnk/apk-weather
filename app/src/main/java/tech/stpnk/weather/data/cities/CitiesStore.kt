@@ -33,14 +33,16 @@ class CitiesStore(private val kv: KeyValueStore) {
     fun add(city: CityEntry) {
         val list = cities()
         if (list.none { it.url == city.url }) save(list + city)
+        else save(list.map { if (it.url == city.url) city else it })
     }
 
     /** Удалять можно любой город; выбранный при удалении переключается на первый оставшийся. */
     fun remove(url: String) {
+        val wasSelected = selected().url == url
         val remaining = cities().filterNot { it.url == url }
         val saved = remaining.ifEmpty { defaultList() }
         save(saved)
-        if (selected().url == url) select(saved.first().url)
+        if (wasSelected) select(saved.first().url)
     }
 
     private fun save(list: List<CityEntry>) {
