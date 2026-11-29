@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -183,7 +184,7 @@ private fun ContentScreen(
                         Text(
                             conditionTextRu(current?.condition) ?: "—",
                             color = Color.White,
-                            fontSize = 17.sp,
+                            fontSize = 16.sp,
                         )
                         Text(
                             "Ощущается как: ${formatTemp(current?.feelsLikeC, settings.tempUnit)}",
@@ -388,7 +389,7 @@ private fun HourlyStrip(
                             painterResource(if (cell.rise) R.drawable.ic_sunrise else R.drawable.ic_sunset),
                             contentDescription = null,
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(27.dp),
+                            modifier = Modifier.size(27.dp).offset(y = 2.dp),
                         )
                     }
                     Spacer(Modifier.height(6.dp))
