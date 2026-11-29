@@ -79,7 +79,7 @@ object Notifications {
 
     private fun shadeViews(context: Context, data: WeatherData, weatherIcon: Int): RemoteViews =
         RemoteViews(context.packageName, R.layout.notification_shade).apply {
-            setImageViewBitmap(R.id.shade_icon, weatherBitmap(context, weatherIcon, 58))
+            setImageViewBitmap(R.id.shade_icon, weatherBitmap(context, weatherIcon, 50))
             setTextViewText(R.id.shade_temperature, formatTemp(data.current?.temperatureC))
             setTextViewText(R.id.shade_feels, "Ощущается как: ${formatTemp(data.current?.feelsLikeC)}")
             setTextViewText(R.id.shade_wind, "Ветер: ${formatWind(data.current?.windSpeedMs, tech.stpnk.weather.data.prefs.WindUnit.METERS_PER_SECOND)}" +
@@ -118,24 +118,25 @@ object Notifications {
             textAlign = Paint.Align.CENTER
         }
         val label = temperatureC?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
-        paint.textSize = if (label.length <= 2) 44f else 34f
-        canvas.drawText(label, 31f, 62f, paint)
+        // Температура занимает большую часть знака: на 18–24dp она читается раньше символа погоды.
+        paint.textSize = if (label.length <= 2) 60f else 46f
+        canvas.drawText(label, 33f, 70f, paint)
 
         // Правая полусфера — «погодная» часть знака, как в инь-янь композиции.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 7f
+        paint.strokeWidth = 6f
         paint.strokeCap = Paint.Cap.ROUND
-        val weatherBounds = RectF(53f, 24f, 87f, 62f)
+        val weatherBounds = RectF(65f, 30f, 91f, 59f)
         when {
             condition?.contains("RAIN") == true || condition?.contains("SNOW") == true -> {
                 canvas.drawArc(weatherBounds, 200f, 140f, false, paint)
-                canvas.drawLine(62f, 66f, 59f, 74f, paint)
-                canvas.drawLine(75f, 66f, 72f, 74f, paint)
+                canvas.drawLine(71f, 63f, 68f, 71f, paint)
+                canvas.drawLine(82f, 63f, 79f, 71f, paint)
             }
-            condition == "CLEAR" -> canvas.drawCircle(70f, 43f, 13f, paint)
+            condition == "CLEAR" -> canvas.drawCircle(78f, 44f, 11f, paint)
             else -> {
                 canvas.drawArc(weatherBounds, 195f, 150f, false, paint)
-                canvas.drawLine(57f, 59f, 84f, 59f, paint)
+                canvas.drawLine(67f, 57f, 89f, 57f, paint)
             }
         }
         return IconCompat.createWithBitmap(bitmap)

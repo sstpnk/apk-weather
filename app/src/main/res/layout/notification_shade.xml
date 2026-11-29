@@ -2,64 +2,66 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/shade_root"
     android:layout_width="match_parent"
-    android:layout_height="88dp"
-    android:gravity="center_vertical"
+    android:layout_height="64dp"
+    android:gravity="top"
     android:orientation="horizontal"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="8dp">
-
-    <ImageView
-        android:id="@+id/shade_icon"
-        android:layout_width="58dp"
-        android:layout_height="58dp"
-        android:contentDescription="@null" />
+    android:paddingHorizontal="4dp"
+    android:paddingTop="2dp">
 
     <TextView
         android:id="@+id/shade_temperature"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_height="56dp"
+        android:gravity="top"
         android:includeFontPadding="false"
         android:textColor="#FFFFFFFF"
-        android:textSize="48sp" />
+        android:textSize="46sp" />
+
+    <ImageView
+        android:id="@+id/shade_icon"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@null" />
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="18dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/shade_feels"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="14dp"
             android:ellipsize="end"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#FFFFFFFF"
-            android:textSize="14sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/shade_wind"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_height="14dp"
             android:ellipsize="end"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#CCFFFFFF"
-            android:textSize="14sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/shade_location_time"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_height="14dp"
             android:ellipsize="end"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#99FFFFFF"
-            android:textSize="13sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>
