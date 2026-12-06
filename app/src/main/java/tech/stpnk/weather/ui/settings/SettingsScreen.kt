@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,7 +66,7 @@ private val INTERVALS = listOf(
 )
 
 @Composable
-fun SettingsScreen(settings: AppSettings, onChange: (AppSettings) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(settings: AppSettings, version: String, onCheckUpdates: () -> Unit, onChange: (AppSettings) -> Unit, onBack: () -> Unit) {
     var intervalDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -147,7 +148,17 @@ fun SettingsScreen(settings: AppSettings, onChange: (AppSettings) -> Unit, onBac
             }
         }
 
-        // Последняя опция не должна прятаться под жестовой/системной панелью.
+        SectionLabel("Приложение")
+        SettingsGroup {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onCheckUpdates).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Версия $version", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Проверить обновления")
+            }
+        }
+
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
     }
 

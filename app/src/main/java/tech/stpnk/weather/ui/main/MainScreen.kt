@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -153,7 +152,6 @@ private fun ContentScreen(
                     district = data.place?.district ?: data.place?.province,
                     onOpenCities = onOpenCities,
                     onOpenSettings = onOpenSettings,
-                    onRefresh = onRefresh,
                 )
                 // Слева — температура и состояние, справа — метрики; высоты совпадают
                 Row(
@@ -161,34 +159,35 @@ private fun ContentScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(
-                        Modifier.weight(1f).fillMaxHeight(),
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // Температура и иконка одной высоты
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 formatTemp(current?.temperatureC, settings.tempUnit),
-                                color = Color.White,
-                                fontSize = 64.sp,
-                                lineHeight = 64.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 44.sp,
+                                lineHeight = 50.sp,
                                 fontWeight = FontWeight.Light,
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(4.dp))
                             Icon(
                                 painterResource(weatherIconRes(current?.condition, null, isDay)),
                                 contentDescription = null,
-                                modifier = Modifier.size(64.dp),
+                                modifier = Modifier.size(42.dp),
                                 tint = Color.Unspecified,
                             )
                         }
                         Text(
                             conditionTextRu(current?.condition) ?: "—",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 16.sp,
                         )
                         Text(
                             "Ощущается как: ${formatTemp(current?.feelsLikeC, settings.tempUnit)}",
-                            color = Color.White.copy(alpha = 0.75f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                             fontSize = 13.sp,
                         )
                     }
@@ -196,7 +195,8 @@ private fun ContentScreen(
                         current = current,
                         data = data,
                         settings = settings,
-                        modifier = Modifier.width(168.dp).fillMaxHeight(),
+                        modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface).padding(10.dp),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -223,7 +223,7 @@ private fun ContentScreen(
                     if (data.warnings.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val cardWidth = maxWidth
+                            val cardWidth = if (data.warnings.size > 1) maxWidth - 20.dp else maxWidth
                             Row(
                                 Modifier
                                     .horizontalScroll(rememberScrollState())
@@ -277,7 +277,6 @@ private fun TopBar(
     district: String?,
     onOpenCities: () -> Unit,
     onOpenSettings: () -> Unit,
-    onRefresh: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -296,9 +295,6 @@ private fun TopBar(
             if (!district.isNullOrBlank()) {
                 Text(district, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
             }
-        }
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = "Обновить", tint = Color.White)
         }
         IconButton(onClick = onOpenSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Настройки", tint = Color.White)
@@ -331,7 +327,7 @@ private fun MetricColumn(current: CurrentWeather?, data: WeatherData, settings: 
         val hasHumidity = current?.humidity != null
         val hasWater = current?.waterTempC != null
         if (hasHumidity || hasWater) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hasHumidity) MetricIconRow(R.drawable.ic_metric_humidity, "${current!!.humidity}%")
                 if (hasWater) MetricIconRow(R.drawable.ic_metric_water, formatTemp(current!!.waterTempC, settings.tempUnit))
             }
@@ -339,9 +335,9 @@ private fun MetricColumn(current: CurrentWeather?, data: WeatherData, settings: 
         // УФ и магнитное поле в одной строке (тоже только при наличии данных)
         val hasUv = current?.uvIndex != null
         if (hasUv || magnetic != "МП —") {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hasUv) MetricIconRow(R.drawable.ic_metric_uv, "УФ ${current!!.uvIndex}", compact = true)
-                MetricIconRow(R.drawable.ic_metric_kp, magnetic, compact = true)
+                if (magnetic != "МП —") MetricIconRow(R.drawable.ic_metric_kp, magnetic, compact = true)
             }
         }
     }
@@ -353,13 +349,13 @@ private fun MetricIconRow(iconRes: Int, value: String, compact: Boolean = false)
         Icon(
             painterResource(iconRes),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.8f),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
             modifier = Modifier.size(if (compact) 15.dp else 17.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             value,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = if (compact) 13.sp else 14.sp,
             maxLines = 1,
         )
@@ -568,7 +564,7 @@ private fun DayRow(
 
 @Composable
 private fun TempColumn(label: String, value: Int?, settings: AppSettings) {
-    Column(horizontalAlignment = Alignment.End) {
+    Column(Modifier.width(56.dp), horizontalAlignment = Alignment.End) {
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
         Text(formatTemp(value, settings.tempUnit), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }

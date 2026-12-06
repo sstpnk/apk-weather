@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -56,24 +56,16 @@ fun MapPreviewCard(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeGeneration by remember { mutableIntStateOf(0) }
     var timelines by remember(cityUrl, lat, lon) {
         mutableStateOf<Map<WeatherMapLayer, List<YandexMapFrame>>>(emptyMap())
     }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeGeneration++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon, resumeGeneration) {
-        while (true) {
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+    androidx.compose.runtime.LaunchedEffect(cityUrl, lat, lon, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
                 val fresh = YandexMapFeed.frames(Graph.http, cityUrl, lat, lon)
                 if (fresh.isNotEmpty()) timelines = fresh
+                delay(if (fresh.isEmpty()) 15_000L else 5 * 60_000L)
             }
-            delay(5 * 60_000L)
         }
     }
 
@@ -106,10 +98,19 @@ fun MapPreviewCard(
                 ?.let { YandexWeatherOverlay(Graph.http, it) },
         )
     }
-    DisposableEffect(mapView) {
-        mapView.onResume()
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> { mapView.onResume(); mapView.invalidate() }
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
+            mapView.setDestroyMode(true)
             mapView.onDetach()
         }
     }
