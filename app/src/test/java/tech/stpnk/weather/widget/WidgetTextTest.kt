@@ -11,6 +11,9 @@ import tech.stpnk.weather.domain.model.HourForecast
 import tech.stpnk.weather.domain.model.WeatherData
 import tech.stpnk.weather.data.prefs.AppSettings
 import tech.stpnk.weather.data.prefs.TempUnit
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /** Чистые построители текстов виджетов/уведомлений. */
 class WidgetTextTest {
@@ -81,6 +84,18 @@ class WidgetTextTest {
         assertEquals("Днём +11° · Ночью +4°", WidgetRenderer.dayNightCompact(data(), AppSettings()))
         assertEquals("Днём +52° · Ночью +39°", WidgetRenderer.dayNightCompact(data(), AppSettings(tempUnit = TempUnit.FAHRENHEIT)))
         assertEquals("Днём — · Ночью —", WidgetRenderer.dayNightCompact(WeatherData(), AppSettings()))
+    }
+
+    @Test fun `детали 5 на 1 используют компактные дату место время и температуры`() {
+        val detailed = data().copy(
+            place = GeoPlace(city = "Москва", district = "Отрадное"),
+            fetchedAt = Instant.parse("2026-12-13T19:05:00Z").toEpochMilli(),
+        )
+        assertEquals(
+            "Воскр, 13 дек 2026 · Москва, район Отрадное · 19:05",
+            WidgetRenderer.clockInfoMeta(detailed, LocalDate.of(2026, 12, 13), ZoneOffset.UTC),
+        )
+        assertEquals("+11° / +4°", WidgetRenderer.clockInfoDayNight(detailed, AppSettings()))
     }
 
     @Test

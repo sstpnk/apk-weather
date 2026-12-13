@@ -21,8 +21,13 @@ import tech.stpnk.weather.ui.conditionTextRu
 import tech.stpnk.weather.ui.formatPressure
 import tech.stpnk.weather.ui.formatTemp
 import tech.stpnk.weather.ui.formatWind
+import tech.stpnk.weather.ui.todayDayNight
 import tech.stpnk.weather.ui.weatherIconRes
 import tech.stpnk.weather.ui.windDirectionRu
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -44,6 +49,42 @@ object WidgetRenderer {
     fun bigDateCity(data: WeatherData, now: java.time.LocalDate = java.time.LocalDate.now()): String {
         val date = now.format(DateTimeFormatter.ofPattern("EE, d MMM", Locale.forLanguageTag("ru")))
         return "$date · ${data.place?.city ?: "—"}"
+    }
+
+    /** Однострочная подпись 5×1: дата, точное место и время получения данных. */
+    fun clockInfoMeta(
+        data: WeatherData,
+        now: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val weekdays = mapOf(
+            DayOfWeek.MONDAY to "Пн", DayOfWeek.TUESDAY to "Вт", DayOfWeek.WEDNESDAY to "Ср",
+            DayOfWeek.THURSDAY to "Чт", DayOfWeek.FRIDAY to "Пт", DayOfWeek.SATURDAY to "Сб",
+            DayOfWeek.SUNDAY to "Воскр",
+        )
+        val months = listOf("", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+        val date = "${weekdays.getValue(now.dayOfWeek)}, ${now.dayOfMonth} ${months[now.monthValue]} ${now.year}"
+        val district = data.place?.district?.takeIf { it.isNotBlank() }?.let {
+            if (it.startsWith("район ", ignoreCase = true)) it else "район $it"
+        }
+        val location = listOfNotNull(data.place?.city?.takeIf { it.isNotBlank() }, district)
+            .joinToString(", ").ifBlank { "—" }
+        val updated = data.fetchedAt.takeIf { it > 0 }?.let {
+            Instant.ofEpochMilli(it).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+        } ?: "—"
+        return "$date · $location · $updated"
+    }
+
+    /** Дневная и ночная температуры без подписей для первой строки деталей 5×1. */
+    fun clockInfoDayNight(data: WeatherData, settings: AppSettings): String {
+        val today = data.days.firstOrNull()
+        val range = todayDayNight(data)
+        val day = today?.parts?.get("d")?.temperatureC ?: range?.first ?: data.current?.temperatureC
+        val night = today?.parts?.get("n")?.temperatureC
+            ?: data.days.getOrNull(1)?.parts?.get("n")?.temperatureC
+            ?: range?.second
+            ?: data.current?.temperatureC
+        return "${formatTemp(day, settings.tempUnit)} / ${formatTemp(night, settings.tempUnit)}"
     }
 
     fun bigSummary(data: WeatherData): String {
@@ -245,15 +286,24 @@ object WidgetRenderer {
             setOnClickPendingIntent(R.id.widget_details, pending)
             setOnClickPendingIntent(R.id.widget_weather, pending)
             setInt(R.id.widget_root, "setBackgroundResource", bg)
-            listOf(R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_daynight,
-                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
-            setTextViewText(R.id.widget_datecity, bigDateCity(data))
+            listOf(
+                R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_day_night,
+                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure,
+                R.id.widget_humidity, R.id.widget_water,
+            ).forEach { setTextColor(it, main) }
+            listOf(
+                R.id.widget_temp_icon, R.id.widget_feels_icon, R.id.widget_wind_icon,
+                R.id.widget_pressure_icon, R.id.widget_humidity_icon, R.id.widget_water_icon,
+            ).forEach { setInt(it, "setColorFilter", main) }
+            setTextViewText(R.id.widget_datecity, clockInfoMeta(data))
             setTextViewText(R.id.widget_temp, formatTemp(data.current?.temperatureC, settings.tempUnit))
-            setTextViewText(R.id.widget_daynight, dayNightCompact(data, settings))
-            setTextViewText(R.id.widget_feels, "Ощущается как: ${formatTemp(data.current?.feelsLikeC, settings.tempUnit)}")
-            setTextViewText(R.id.widget_wind, "Ветер: ${formatWind(data.current?.windSpeedMs, settings.windUnit)}" +
-                (windDirectionRu(data.current?.windDirection)?.let { ", $it" } ?: ""))
-            setTextViewText(R.id.widget_pressure, "Давление: ${formatPressure(data.current?.pressureMmHg, settings.pressureUnit)}")
+            setTextViewText(R.id.widget_day_night, clockInfoDayNight(data, settings))
+            setTextViewText(R.id.widget_feels, formatTemp(data.current?.feelsLikeC, settings.tempUnit))
+            setTextViewText(R.id.widget_wind, formatWind(data.current?.windSpeedMs, settings.windUnit) +
+                (windDirectionRu(data.current?.windDirection)?.let { " $it" } ?: ""))
+            setTextViewText(R.id.widget_pressure, formatPressure(data.current?.pressureMmHg, settings.pressureUnit))
+            setTextViewText(R.id.widget_humidity, data.current?.humidity?.let { "$it%" } ?: "—")
+            setTextViewText(R.id.widget_water, formatTemp(data.current?.waterTempC, settings.tempUnit))
             if (icon != null) setImageViewBitmap(R.id.widget_icon, icon.bitmap)
         }
         manager.updateAppWidget(ComponentName(context, ClockInfoWeatherWidgetProvider::class.java), clockInfo)
@@ -303,12 +353,23 @@ object WidgetRenderer {
             setOnClickPendingIntent(R.id.widget_details, pending)
             setOnClickPendingIntent(R.id.widget_weather, pending)
             setInt(R.id.widget_root, "setBackgroundResource", backgroundRes(Graph.settings.load().widgetTransparency, night))
-            listOf(R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_daynight,
-                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure).forEach { setTextColor(it, main) }
+            listOf(
+                R.id.widget_clock, R.id.widget_datecity, R.id.widget_temp, R.id.widget_day_night,
+                R.id.widget_feels, R.id.widget_wind, R.id.widget_pressure,
+                R.id.widget_humidity, R.id.widget_water,
+            ).forEach { setTextColor(it, main) }
+            listOf(
+                R.id.widget_temp_icon, R.id.widget_feels_icon, R.id.widget_wind_icon,
+                R.id.widget_pressure_icon, R.id.widget_humidity_icon, R.id.widget_water_icon,
+            ).forEach { setInt(it, "setColorFilter", main) }
             setTextViewText(R.id.widget_temp, "—")
             setTextViewText(R.id.widget_datecity, "Нет данных")
-            setTextViewText(R.id.widget_daynight, "Днём — · Ночью —")
-            setTextViewText(R.id.widget_feels, "Нет данных")
+            setTextViewText(R.id.widget_day_night, "— / —")
+            setTextViewText(R.id.widget_feels, "—")
+            setTextViewText(R.id.widget_wind, "—")
+            setTextViewText(R.id.widget_pressure, "—")
+            setTextViewText(R.id.widget_humidity, "—")
+            setTextViewText(R.id.widget_water, "—")
         }
         manager.updateAppWidget(ComponentName(context, ClockInfoWeatherWidgetProvider::class.java), clockInfo)
     }
