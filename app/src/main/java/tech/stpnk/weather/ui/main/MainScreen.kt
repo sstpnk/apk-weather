@@ -135,6 +135,7 @@ private fun ContentScreen(
         if (isDay) listOf(Color(0xFF1E7BD6), Color(0xFF1560BF))
         else listOf(Color(0xFF0B1626), Color(0xFF0A101C))
     )
+    val topCardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
     // Карта и предупреждения доступны только у Яндекс Погоды.
     val isYandex = settings.weatherProvider == WeatherProvider.YANDEX
 
@@ -160,23 +161,23 @@ private fun ContentScreen(
                 ) {
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface).padding(10.dp),
+                            .background(topCardColor).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // Температура и иконка одной высоты
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 formatTemp(current?.temperatureC, settings.tempUnit),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 44.sp,
                                 lineHeight = 50.sp,
-                                fontWeight = FontWeight.Light,
+                                fontWeight = FontWeight.Bold,
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.weight(1f))
                             Icon(
                                 painterResource(weatherIconRes(current?.condition, null, isDay)),
                                 contentDescription = null,
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(60.dp),
                                 tint = Color.Unspecified,
                             )
                         }
@@ -196,7 +197,7 @@ private fun ContentScreen(
                         data = data,
                         settings = settings,
                         modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface).padding(10.dp),
+                            .background(topCardColor).padding(10.dp),
                     )
                 }
                 Spacer(Modifier.height(12.dp))

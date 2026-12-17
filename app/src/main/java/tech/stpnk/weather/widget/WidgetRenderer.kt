@@ -27,6 +27,7 @@ import tech.stpnk.weather.ui.windDirectionRu
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -76,15 +77,51 @@ object WidgetRenderer {
     }
 
     /** Дневная и ночная температуры без подписей для первой строки деталей 5×1. */
-    fun clockInfoDayNight(data: WeatherData, settings: AppSettings): String {
+    fun clockInfoDayNight(
+        data: WeatherData,
+        settings: AppSettings,
+        now: LocalDateTime = LocalDateTime.now(),
+    ): String {
         val today = data.days.firstOrNull()
         val range = todayDayNight(data)
-        val day = today?.parts?.get("d")?.temperatureC ?: range?.first ?: data.current?.temperatureC
-        val night = today?.parts?.get("n")?.temperatureC
-            ?: data.days.getOrNull(1)?.parts?.get("n")?.temperatureC
-            ?: range?.second
-            ?: data.current?.temperatureC
+        val (dayMax, nightMin) = clockInfoHourlyExtremes(data.hourly, now)
+        val day = dayMax ?: today?.parts?.get("d")?.temperatureC ?: range?.first ?: data.current?.temperatureC
+        val night = nightMin ?: today?.parts?.get("n")?.temperatureC ?: range?.second ?: data.current?.temperatureC
         return "${formatTemp(day, settings.tempUnit)} / ${formatTemp(night, settings.tempUnit)}"
+    }
+
+    /**
+     * В плашке 5×1 день — максимум с 08:00 до 20:00, ночь — минимум с 20:00 до 08:00.
+     * Почасовая лента сбрасывает время в 00:00; дальше чем на 24 часа от текущего времени
+     * не заходим, поэтому не подменяем сегодняшнюю ночь ночной частью следующего дня.
+     */
+    private fun clockInfoHourlyExtremes(
+        hourly: List<HourForecast>,
+        now: LocalDateTime,
+    ): Pair<Int?, Int?> {
+        val dayTemps = mutableListOf<Int>()
+        val nightTemps = mutableListOf<Int>()
+        var previousHour: Int? = null
+        var dayOffset = 0
+        val horizon = now.plusHours(24)
+
+        for (hourlyForecast in hourly) {
+            val hour = hourlyForecast.time.substringBefore(':').toIntOrNull() ?: continue
+            val minute = hourlyForecast.time.substringAfter(':', "0").toIntOrNull() ?: 0
+            if (previousHour != null && hour < previousHour) dayOffset++
+            previousHour = hour
+            if (dayOffset > 1) break
+
+            val forecastTime = now.toLocalDate().plusDays(dayOffset.toLong()).atTime(hour, minute)
+            if (forecastTime.isAfter(horizon)) break
+            val temperature = hourlyForecast.temperatureC ?: continue
+            when {
+                dayOffset == 0 && hour in 8..19 -> dayTemps += temperature
+                dayOffset == 0 && hour >= 20 -> nightTemps += temperature
+                dayOffset == 1 && hour < 8 -> nightTemps += temperature
+            }
+        }
+        return dayTemps.maxOrNull() to nightTemps.minOrNull()
     }
 
     fun bigSummary(data: WeatherData): String {

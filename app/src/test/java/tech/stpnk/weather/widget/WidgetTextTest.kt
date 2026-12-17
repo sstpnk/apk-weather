@@ -13,6 +13,7 @@ import tech.stpnk.weather.data.prefs.AppSettings
 import tech.stpnk.weather.data.prefs.TempUnit
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 
 /** Чистые построители текстов виджетов/уведомлений. */
@@ -96,6 +97,30 @@ class WidgetTextTest {
             WidgetRenderer.clockInfoMeta(detailed, LocalDate.of(2026, 12, 13), ZoneOffset.UTC),
         )
         assertEquals("+11° / +4°", WidgetRenderer.clockInfoDayNight(detailed, AppSettings()))
+    }
+
+    @Test fun `температуры 5 на 1 используют сегодняшние день и ночь в пределах суток`() {
+        val detailed = data().copy(
+            hourly = listOf(
+                HourForecast("08:00", -3),
+                HourForecast("12:00", -1),
+                HourForecast("19:00", 1),
+                HourForecast("20:00", 0),
+                HourForecast("23:00", -2),
+                HourForecast("00:00", -4),
+                HourForecast("07:00", -3),
+                HourForecast("08:00", -2),
+                HourForecast("12:00", 9),
+            ),
+        )
+        assertEquals(
+            "+1° / -4°",
+            WidgetRenderer.clockInfoDayNight(
+                detailed,
+                AppSettings(),
+                LocalDateTime.of(2026, 12, 17, 10, 52),
+            ),
+        )
     }
 
     @Test
